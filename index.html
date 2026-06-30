@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Level 4 Parts Analysis — Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1b2d;
+    --panel:#162741;
+    --panel-2:#1b2f4d;
+    --line:#28406a;
+    --text:#eaf0fb;
+    --muted:#8fa3c4;
+    --accent:#2E75B6;
+    --accent-2:#5fa8e8;
+    --md:#e05757;
+    --oow:#f4a261;
+    --ntf:#3fb27f;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',Arial,sans-serif;}
+  a{color:var(--accent-2)}
+
+  header{
+    background:linear-gradient(135deg,#10243f,#1c3a64 60%,#234a7d);
+    padding:22px 28px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;
+  }
+  header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.2px}
+  header .sub{margin-top:4px;font-size:12px;color:var(--muted)}
+  #lastUpdated{font-size:11px;color:var(--muted)}
+
+  .wrap{padding:20px 28px 60px;max-width:1500px;margin:0 auto}
+
+  /* ── Filter bar ───────────────────────────────────── */
+  .filters{
+    display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 16px;margin-bottom:20px;
+  }
+  .filters .field{display:flex;flex-direction:column;gap:4px;min-width:150px}
+  .filters label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:600}
+  .filters select,.filters input{
+    background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    padding:7px 9px;border-radius:6px;font-size:13px;
+  }
+  .filters select:focus,.filters input:focus{outline:1px solid var(--accent-2)}
+  .filters button{
+    background:var(--accent);color:#fff;border:none;padding:8px 16px;border-radius:6px;
+    font-size:13px;font-weight:600;cursor:pointer;height:33px;
+  }
+  .filters button.secondary{background:transparent;border:1px solid var(--line);color:var(--muted)}
+  .filters button:hover{filter:brightness(1.1)}
+  .filters .spacer{flex:1}
+  #activeFilterLabel{font-size:11px;color:var(--accent-2)}
+
+  /* ── KPI tiles ────────────────────────────────────── */
+  .kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:22px}
+  .kpi{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px 14px;text-align:center;
+  }
+  .kpi .v{font-size:24px;font-weight:700}
+  .kpi .l{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-top:4px}
+  .kpi.total .v{color:var(--accent-2)}
+  .kpi.md .v{color:var(--md)}
+  .kpi.oow .v{color:var(--oow)}
+  .kpi.ntf .v{color:var(--ntf)}
+
+  /* ── Section ──────────────────────────────────────── */
+  .section-title{
+    font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;
+    color:var(--accent-2);margin:30px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);
+  }
+  .grid{display:grid;gap:16px}
+  .grid.cols-2{grid-template-columns:1fr 1fr}
+  .grid.cols-3{grid-template-columns:1fr 1fr 1fr}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 16px;
+  }
+  .card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--text)}
+  .card .canvas-wrap{position:relative;height:300px}
+  .card.tall .canvas-wrap{height:420px}
+
+  /* ── Table ────────────────────────────────────────── */
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);text-transform:uppercase;font-size:10px;letter-spacing:.5px;position:sticky;top:0;background:var(--panel)}
+  tr:hover td{background:rgba(255,255,255,0.02)}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10.5px;font-weight:700}
+  .pill.MD{background:rgba(224,87,87,.18);color:var(--md)}
+  .pill.OOW{background:rgba(244,162,97,.18);color:var(--oow)}
+  .pill.NTF{background:rgba(63,178,127,.18);color:var(--ntf)}
+  #tableScroll{max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius)}
+  .table-footer{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted)}
+  .table-footer button{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:5px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+  .table-footer button:disabled{opacity:.4;cursor:default}
+
+  #loading{
+    position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;
+    flex-direction:column;gap:14px;z-index:50;font-size:13px;color:var(--muted);
+  }
+  .spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent-2);border-radius:50%;animation:spin 0.8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  @media (max-width:1000px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .grid.cols-2,.grid.cols-3{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div><div>Loading parts analysis data…</div></div>
+
+<header>
+  <div>
+    <h1>📦 Level 4 Parts Analysis — Live Dashboard</h1>
+    <div class="sub">Client-side dashboard, generated from <code>data.json</code> · no Google Sheets required</div>
+  </div>
+  <div id="lastUpdated"></div>
+</header>
+
+<div class="wrap">
+
+  <div class="filters">
+    <div class="field">
+      <label>Product</label>
+      <select id="fProduct"><option value="">All Products</option></select>
+    </div>
+    <div class="field">
+      <label>Region</label>
+      <select id="fRegion"><option value="">All Regions</option></select>
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select id="fStatus">
+        <option value="">All Statuses</option>
+        <option value="MD">MD — Manufacturing Defect</option>
+        <option value="OOW">OOW — Out of Warranty</option>
+        <option value="NTF">NTF — No Trouble Found</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>From</label>
+      <input type="date" id="fFrom" />
+    </div>
+    <div class="field">
+      <label>To</label>
+      <input type="date" id="fTo" />
+    </div>
+    <button id="applyBtn">Apply Filters</button>
+    <button class="secondary" id="resetBtn">Reset</button>
+    <div class="spacer"></div>
+    <div id="activeFilterLabel">All time · all products · all regions</div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi total"><div class="v" id="kTotal">0</div><div class="l">Total Cases</div></div>
+    <div class="kpi md"><div class="v" id="kMD">0</div><div class="l">Manufacturing Defect</div></div>
+    <div class="kpi oow"><div class="v" id="kOOW">0</div><div class="l">Out of Warranty</div></div>
+    <div class="kpi ntf"><div class="v" id="kNTF">0</div><div class="l">No Trouble Found</div></div>
+    <div class="kpi"><div class="v" id="kMDPct">0%</div><div class="l">MD Rate</div></div>
+    <div class="kpi"><div class="v" id="kRegions">0</div><div class="l">Active Regions</div></div>
+    <div class="kpi"><div class="v" id="kProducts">0</div><div class="l">Products Tracked</div></div>
+  </div>
+
+  <div class="section-title">📈 Trends</div>
+  <div class="grid cols-2">
+    <div class="card"><h3 id="trendTitle">Monthly Case Volume</h3><div class="canvas-wrap"><canvas id="chartTrendLine"></canvas></div></div>
+    <div class="card"><h3>Part Status Split</h3><div class="canvas-wrap"><canvas id="chartStatusPie"></canvas></div></div>
+  </div>
+
+  <div class="section-title">🔍 Breakdown by Region & Part</div>
+  <div class="grid cols-2">
+    <div class="card"><h3>Case Status by Region</h3><div class="canvas-wrap"><canvas id="chartRegionStacked"></canvas></div></div>
+    <div class="card"><h3>Cases by Part Type</h3><div class="canvas-wrap"><canvas id="chartPartPie"></canvas></div></div>
+  </div>
+
+  <div class="section-title">🏆 Top Products & Faults</div>
+  <div class="grid cols-2">
+    <div class="card"><h3>Top 10 Products</h3><div class="canvas-wrap"><canvas id="chartTopProducts"></canvas></div></div>
+    <div class="card"><h3>Top 10 Fault Categories</h3><div class="canvas-wrap"><canvas id="chartTopFaults"></canvas></div></div>
+  </div>
+
+  <div class="section-title">📋 Region Summary</div>
+  <div class="grid cols-2">
+    <div class="card tall"><div class="canvas-wrap" style="height:auto">
+      <div id="tableScroll">
+        <table id="regionTable">
+          <thead><tr><th>Region</th><th>MD</th><th>OOW</th><th>NTF</th><th>Total</th><th>% Share</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div></div>
+    <div class="card"><h3>Total Cases by Region</h3><div class="canvas-wrap"><canvas id="chartRegionTotal"></canvas></div></div>
+  </div>
+
+  <div class="section-title">🗂️ Detail Records</div>
+  <div class="card">
+    <div id="tableScroll2" style="max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:8px">
+      <table id="detailTable">
+        <thead><tr>
+          <th>Date</th><th>Product</th><th>Part</th><th>Region</th><th>Status</th><th>Fault</th><th>Warranty</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="table-footer">
+      <span id="pageInfo">—</span>
+      <span>
+        <button id="prevPage">◀ Prev</button>
+        <button id="nextPage">Next ▶</button>
+      </span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const PAGE_SIZE = 100;
+let RAW = null;       // {headers, rows}
+let FILTERED = [];
+let page = 0;
+let charts = {};
+
+const COLORS = {
+  MD:"#e05757", OOW:"#f4a261", NTF:"#3fb27f",
+  palette: ["#2E75B6","#5fa8e8","#9DC3E6","#f4a261","#3fb27f","#e05757","#7c5cbf","#c98bd9","#70AD47","#FFD966","#404040","#1F4E79"]
+};
+
+// ── LIVE DATA SOURCE ────────────────────────────────────────────────
+// Paste the Apps Script Web App URL from LiveDataAPI.gs here, e.g.
+//   "https://script.google.com/macros/s/AKfycb.../exec"
+const DATA_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
+
+function loadData(isRefresh){
+  if (isRefresh) document.getElementById('loading').style.display = 'flex';
+  const url = DATA_URL + (DATA_URL.includes('?') ? '&' : '?') + '_=' + Date.now(); // bust cache
+  fetch(url)
+    .then(r => r.json())
+    .then(json => {
+      if (json.error) throw new Error(json.error);
+      RAW = json;
+      if (!isRefresh) initFilters(); else refreshFilterOptionsKeepingSelection();
+      applyFilters();
+      document.getElementById('loading').style.display = 'none';
+      const ts = json.generatedAt ? new Date(json.generatedAt).toLocaleString() : '';
+      document.getElementById('lastUpdated').innerHTML =
+        'Live · ' + RAW.rows.length.toLocaleString() + ' records · refreshed ' + ts +
+        ' <button id="refreshBtn" style="margin-left:8px;background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:3px 10px;border-radius:6px;cursor:pointer;font-size:11px">⟳ Refresh now</button>';
+      document.getElementById('refreshBtn').addEventListener('click', () => loadData(true));
+    })
+    .catch(err => {
+      document.getElementById('loading').style.display = 'flex';
+      document.getElementById('loading').innerHTML =
+        '<div style="color:#e05757;max-width:460px;text-align:center">Could not load live data.<br><br>' +
+        'Check that <code>DATA_URL</code> at the top of the script points to your deployed ' +
+        'Apps Script Web App URL, and that the deployment access is set to "Anyone".<br><br>' +
+        '<small>' + err.message + '</small></div>';
+    });
+}
+
+function refreshFilterOptionsKeepingSelection(){
+  const pSel = document.getElementById('fProduct'), rSel = document.getElementById('fRegion');
+  const pVal = pSel.value, rVal = rSel.value;
+  const products = [...new Set(RAW.rows.map(r=>r[iProduct()]).filter(Boolean))].sort();
+  const regions  = [...new Set(RAW.rows.map(r=>r[iRegion()]).filter(Boolean))].sort();
+  pSel.innerHTML = '<option value="">All Products</option>' + products.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  rSel.innerHTML = '<option value="">All Regions</option>' + regions.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
+  pSel.value = pVal; rSel.value = rVal;
+}
+
+// Auto-refresh every 5 minutes so the dashboard stays current while open
+setInterval(() => loadData(true), 5 * 60 * 1000);
+
+loadData(false);
+
+function idx(name){ return RAW.headers.indexOf(name); }
+const iDate=()=>idx('date'), iProduct=()=>idx('product'), iPart=()=>idx('part'),
+      iRegion=()=>idx('region'), iStatus=()=>idx('status'), iFault=()=>idx('fault'), iWarranty=()=>idx('warranty');
+
+function initFilters(){
+  const products = [...new Set(RAW.rows.map(r=>r[iProduct()]).filter(Boolean))].sort();
+  const regions  = [...new Set(RAW.rows.map(r=>r[iRegion()]).filter(Boolean))].sort();
+  const pSel = document.getElementById('fProduct');
+  const rSel = document.getElementById('fRegion');
+  products.forEach(p => pSel.insertAdjacentHTML('beforeend', `<option value="${esc(p)}">${esc(p)}</option>`));
+  regions.forEach(r => rSel.insertAdjacentHTML('beforeend', `<option value="${esc(r)}">${esc(r)}</option>`));
+
+  document.getElementById('applyBtn').addEventListener('click', applyFilters);
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    pSel.value=''; rSel.value=''; document.getElementById('fStatus').value='';
+    document.getElementById('fFrom').value=''; document.getElementById('fTo').value='';
+    applyFilters();
+  });
+  document.getElementById('prevPage').addEventListener('click', () => { if(page>0){page--; renderTablePage();} });
+  document.getElementById('nextPage').addEventListener('click', () => {
+    if((page+1)*PAGE_SIZE < FILTERED.length){ page++; renderTablePage(); }
+  });
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+
+function applyFilters(){
+  const product = document.getElementById('fProduct').value;
+  const region  = document.getElementById('fRegion').value;
+  const status  = document.getElementById('fStatus').value;
+  const from    = document.getElementById('fFrom').value;
+  const to      = document.getElementById('fTo').value;
+
+  const iD=iDate(), iP=iProduct(), iPa=iPart(), iR=iRegion(), iS=iStatus(), iF=iFault(), iW=iWarranty();
+
+  FILTERED = RAW.rows.filter(r => {
+    if (product && r[iP] !== product) return false;
+    if (region  && r[iR] !== region)  return false;
+    if (status  && r[iS] !== status)  return false;
+    if (from    && (!r[iD] || r[iD] < from)) return false;
+    if (to      && (!r[iD] || r[iD] > to))   return false;
+    return true;
+  });
+
+  const labelParts = [];
+  labelParts.push(product || 'all products');
+  labelParts.push(region  || 'all regions');
+  if (status) labelParts.push(status);
+  if (from || to) labelParts.push((from||'…') + ' → ' + (to||'…'));
+  document.getElementById('activeFilterLabel').textContent = labelParts.join(' · ');
+
+  page = 0;
+  renderAll();
+}
+
+function renderAll(){
+  renderKpis();
+  renderTrend();
+  renderStatusPie();
+  renderRegionStacked();
+  renderPartPie();
+  renderTopProducts();
+  renderTopFaults();
+  renderRegionTable();
+  renderRegionTotalChart();
+  renderTablePage();
+}
+
+function renderKpis(){
+  const iS=iStatus(), iR=iRegion(), iP=iProduct();
+  let md=0,oow=0,ntf=0;
+  const regions=new Set(), products=new Set();
+  FILTERED.forEach(r=>{
+    if(r[iS]==='MD') md++; else if(r[iS]==='OOW') oow++; else ntf++;
+    if(r[iR]) regions.add(r[iR]);
+    if(r[iP]) products.add(r[iP]);
+  });
+  const total = FILTERED.length;
+  document.getElementById('kTotal').textContent = total.toLocaleString();
+  document.getElementById('kMD').textContent = md.toLocaleString();
+  document.getElementById('kOOW').textContent = oow.toLocaleString();
+  document.getElementById('kNTF').textContent = ntf.toLocaleString();
+  document.getElementById('kMDPct').textContent = total ? (md/total*100).toFixed(1)+'%' : '0%';
+  document.getElementById('kRegions').textContent = regions.size;
+  document.getElementById('kProducts').textContent = products.size;
+}
+
+function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; } }
+
+function monthKey(d){ return d.slice(0,7); } // YYYY-MM
+function monthLabel(key){
+  const MS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const [y,m]=key.split('-'); return MS[parseInt(m,10)-1]+' '+y;
+}
+
+function renderTrend(){
+  const iD=iDate();
+  const m={};
+  FILTERED.forEach(r=>{ if(r[iD]){ const k=monthKey(r[iD]); m[k]=(m[k]||0)+1; } });
+  const keys=Object.keys(m).sort();
+  const labels=keys.map(monthLabel);
+  const data=keys.map(k=>m[k]);
+
+  destroyChart('trend');
+  charts.trend = new Chart(document.getElementById('chartTrendLine'), {
+    type:'line',
+    data:{ labels, datasets:[{ data, borderColor:COLORS.palette[1], backgroundColor:'rgba(95,168,232,.15)',
+      fill:true, tension:.3, pointRadius:2 }]},
+    options: baseOpts({legend:false})
+  });
+}
+
+function renderStatusPie(){
+  const iS=iStatus();
+  let md=0,oow=0,ntf=0;
+  FILTERED.forEach(r=>{ if(r[iS]==='MD') md++; else if(r[iS]==='OOW') oow++; else ntf++; });
+  destroyChart('statusPie');
+  charts.statusPie = new Chart(document.getElementById('chartStatusPie'), {
+    type:'doughnut',
+    data:{ labels:['MD','OOW','NTF'], datasets:[{ data:[md,oow,ntf], backgroundColor:[COLORS.MD,COLORS.OOW,COLORS.NTF], borderWidth:0 }]},
+    options: baseOpts({legend:true})
+  });
+}
+
+const VALID_REGIONS=["Coast","Mountain","Nairobi","North Rift","Nyanza","South Rift","Western"];
+
+function renderRegionStacked(){
+  const iR=iRegion(), iS=iStatus();
+  const agg={}; VALID_REGIONS.forEach(r=>agg[r]={MD:0,OOW:0,NTF:0});
+  FILTERED.forEach(r=>{ const reg=r[iR]; if(agg[reg]) agg[reg][r[iS]]++; });
+  const labels=VALID_REGIONS.filter(r=>agg[r].MD+agg[r].OOW+agg[r].NTF>0);
+  destroyChart('regionStacked');
+  charts.regionStacked = new Chart(document.getElementById('chartRegionStacked'), {
+    type:'bar',
+    data:{ labels, datasets:[
+      {label:'MD', data:labels.map(r=>agg[r].MD), backgroundColor:COLORS.MD},
+      {label:'OOW', data:labels.map(r=>agg[r].OOW), backgroundColor:COLORS.OOW},
+      {label:'NTF', data:labels.map(r=>agg[r].NTF), backgroundColor:COLORS.NTF},
+    ]},
+    options: baseOpts({legend:true, stacked:true})
+  });
+}
+
+function renderPartPie(){
+  const iPa=iPart();
+  const m={};
+  FILTERED.forEach(r=>{ const p=r[iPa]; if(p) m[p]=(m[p]||0)+1; });
+  const entries=Object.entries(m).sort((a,b)=>b[1]-a[1]);
+  destroyChart('partPie');
+  charts.partPie = new Chart(document.getElementById('chartPartPie'), {
+    type:'pie',
+    data:{ labels:entries.map(e=>e[0]), datasets:[{ data:entries.map(e=>e[1]), backgroundColor:COLORS.palette, borderWidth:0 }]},
+    options: baseOpts({legend:true})
+  });
+}
+
+function renderTopProducts(){
+  const iP=iProduct();
+  const m={};
+  FILTERED.forEach(r=>{ const p=r[iP]; if(p) m[p]=(m[p]||0)+1; });
+  const entries=Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  destroyChart('topProducts');
+  charts.topProducts = new Chart(document.getElementById('chartTopProducts'), {
+    type:'bar',
+    data:{ labels:entries.map(e=>e[0]), datasets:[{ data:entries.map(e=>e[1]), backgroundColor:COLORS.palette[0] }]},
+    options: baseOpts({legend:false, indexAxis:'y'})
+  });
+}
+
+function renderTopFaults(){
+  const iF=iFault();
+  const m={};
+  FILTERED.forEach(r=>{ const f=r[iF]; if(f && f!=='NTF') m[f]=(m[f]||0)+1; });
+  const entries=Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  destroyChart('topFaults');
+  charts.topFaults = new Chart(document.getElementById('chartTopFaults'), {
+    type:'bar',
+    data:{ labels:entries.map(e=>truncate(e[0],28)), datasets:[{ data:entries.map(e=>e[1]), backgroundColor:COLORS.MD }]},
+    options: baseOpts({legend:false, indexAxis:'y'})
+  });
+}
+
+function truncate(s,n){ return s.length>n ? s.slice(0,n-1)+'…' : s; }
+
+function renderRegionTable(){
+  const iR=iRegion(), iS=iStatus();
+  const agg={}; VALID_REGIONS.forEach(r=>agg[r]={MD:0,OOW:0,NTF:0,Total:0});
+  let grand=0;
+  FILTERED.forEach(r=>{ const reg=r[iR]; if(agg[reg]){ agg[reg][r[iS]]++; agg[reg].Total++; grand++; } });
+  const tbody=document.querySelector('#regionTable tbody');
+  tbody.innerHTML='';
+  VALID_REGIONS.forEach(r=>{
+    const d=agg[r];
+    if(!d.Total) return;
+    const pct = grand ? (d.Total/grand*100).toFixed(1)+'%' : '0%';
+    tbody.insertAdjacentHTML('beforeend',
+      `<tr><td>${r}</td><td>${d.MD}</td><td>${d.OOW}</td><td>${d.NTF}</td><td><strong>${d.Total}</strong></td><td>${pct}</td></tr>`);
+  });
+}
+
+function renderRegionTotalChart(){
+  const iR=iRegion();
+  const m={}; VALID_REGIONS.forEach(r=>m[r]=0);
+  FILTERED.forEach(r=>{ if(m[r[iR]]!==undefined) m[r[iR]]++; });
+  const labels=VALID_REGIONS.filter(r=>m[r]>0);
+  destroyChart('regionTotal');
+  charts.regionTotal = new Chart(document.getElementById('chartRegionTotal'), {
+    type:'bar',
+    data:{ labels, datasets:[{ data:labels.map(r=>m[r]), backgroundColor:COLORS.palette[6] }]},
+    options: baseOpts({legend:false})
+  });
+}
+
+function renderTablePage(){
+  const iD=iDate(), iP=iProduct(), iPa=iPart(), iR=iRegion(), iS=iStatus(), iF=iFault(), iW=iWarranty();
+  const start = page*PAGE_SIZE;
+  const slice = FILTERED.slice(start, start+PAGE_SIZE);
+  const tbody = document.querySelector('#detailTable tbody');
+  tbody.innerHTML = slice.map(r => `<tr>
+      <td>${r[iD]||''}</td><td>${esc(r[iP]||'')}</td><td>${esc(r[iPa]||'')}</td><td>${esc(r[iR]||'')}</td>
+      <td><span class="pill ${r[iS]}">${r[iS]}</span></td><td>${esc(r[iF]||'')}</td><td>${esc(r[iW]||'')}</td>
+    </tr>`).join('');
+  const totalPages = Math.max(1, Math.ceil(FILTERED.length / PAGE_SIZE));
+  document.getElementById('pageInfo').textContent =
+    `Page ${page+1} of ${totalPages} · ${FILTERED.length.toLocaleString()} record(s)`;
+  document.getElementById('prevPage').disabled = page===0;
+  document.getElementById('nextPage').disabled = (page+1)*PAGE_SIZE >= FILTERED.length;
+}
+
+function baseOpts({legend=true, stacked=false, indexAxis='x'}={}){
+  return {
+    responsive:true, maintainAspectRatio:false, indexAxis,
+    plugins:{ legend:{ display: legend, position:'bottom', labels:{ color:'#8fa3c4', boxWidth:10, font:{size:11} } } },
+    scales: indexAxis==='y' || true ? {
+      x:{ stacked, grid:{ color:'#28406a' }, ticks:{ color:'#8fa3c4', font:{size:10} } },
+      y:{ stacked, grid:{ color:'#28406a' }, ticks:{ color:'#8fa3c4', font:{size:10} } },
+    } : {}
+  };
+}
+</script>
+</body>
+</html>
