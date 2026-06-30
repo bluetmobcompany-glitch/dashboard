@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Level 4 Parts Analysis — Dashboard</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"
+        onerror="this.onerror=null;document.write('<script src=\'https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js\'><\/script>')"></script>
 <style>
   :root{
     --bg:#0f1b2d;
@@ -240,15 +241,50 @@ const DATA_URL = "https://script.google.com/macros/s/AKfycbzL3vecjxTaCKn-PZinNrS
 
 function loadData(isRefresh){
   if (isRefresh) document.getElementById('loading').style.display = 'flex';
-  const url = DATA_URL + (DATA_URL.includes('?') ? '&' : '?') + '_=' + Date.now(); // bust cache
-  fetch(url)
-    .then(r => r.json())
+  document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>Loading parts analysis data…</div>';
+
+  const slowNotice = setTimeout(() => {
+    const el = document.getElementById('loading');
+    if (el.style.display !== 'none') {
+      el.innerHTML = '<div class="spinner"></div><div style="max-width:380px;text-align:center">' +
+        'Still working — first load can take up to ~30–40s while Apps Script reads the full sheet. ' +
+        'Repeat loads will be faster once the server-side cache warms up.</div>';
+    }
+  }, 8000);
+
+  const controller = new AbortController();
+  const hardTimeout = setTimeout(() => controller.abort(), 60000);
+
+  const url = DATA_URL + (DATA_URL.includes('?') ? '&' : '?') + '_=' + Date.now();
+  fetch(url, { signal: controller.signal })
+    .then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' from the Apps Script URL');
+      return r.json();
+    })
     .then(json => {
+      clearTimeout(slowNotice); clearTimeout(hardTimeout);
       if (json.error) throw new Error(json.error);
       RAW = json;
-      if (!isRefresh) initFilters(); else refreshFilterOptionsKeepingSelection();
-      applyFilters();
       document.getElementById('loading').style.display = 'none';
+
+      // Rendering is handled separately so a Chart.js load failure doesn't
+      // get mistaken for a data-fetch problem.
+      try {
+        if (typeof Chart === 'undefined') {
+          throw new Error('Chart.js failed to load from the CDN (it may be blocked by an ad blocker, ' +
+            'browser extension, or network/firewall policy). Data loaded fine — ' + RAW.rows.length.toLocaleString() +
+            ' records — but charts can\'t be drawn until Chart.js loads. Try disabling content blockers for this page, or a different network.');
+        }
+        if (!isRefresh) initFilters(); else refreshFilterOptionsKeepingSelection();
+        applyFilters();
+      } catch (renderErr) {
+        document.getElementById('loading').style.display = 'flex';
+        document.getElementById('loading').innerHTML =
+          '<div style="color:#e05757;max-width:460px;text-align:center">Data loaded, but rendering failed.<br><br>' +
+          '<small>' + renderErr.message + '</small></div>';
+        return;
+      }
+
       const ts = json.generatedAt ? new Date(json.generatedAt).toLocaleString() : '';
       document.getElementById('lastUpdated').innerHTML =
         'Live · ' + RAW.rows.length.toLocaleString() + ' records · refreshed ' + ts +
@@ -256,12 +292,14 @@ function loadData(isRefresh){
       document.getElementById('refreshBtn').addEventListener('click', () => loadData(true));
     })
     .catch(err => {
+      clearTimeout(slowNotice); clearTimeout(hardTimeout);
+      const msg = err.name === 'AbortError' ? 'The request timed out after 60 seconds.' : err.message;
       document.getElementById('loading').style.display = 'flex';
       document.getElementById('loading').innerHTML =
         '<div style="color:#e05757;max-width:460px;text-align:center">Could not load live data.<br><br>' +
         'Check that <code>DATA_URL</code> at the top of the script points to your deployed ' +
         'Apps Script Web App URL, and that the deployment access is set to "Anyone".<br><br>' +
-        '<small>' + err.message + '</small></div>';
+        '<small>' + msg + '</small></div>';
     });
 }
 
